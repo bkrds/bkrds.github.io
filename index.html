@@ -122,7 +122,7 @@ details summary{cursor:pointer;color:var(--mute);font-size:14px}
   <h2>Araçlar</h2>
   <div class="row"><span class="grow" id="clk">Telefon saati: —</span><button id="bTime">Saati eşitle</button></div>
   <div style="margin-top:10px">
-    <label for="tmp">Anlık yazı (karta kaydedilmez, kart kapanınca silinir)</label>
+    <label for="tmp">Anlık yazı (ör. çalan şarkı). Karta kaydedilmez; bu sayfa açık ve bağlı kaldıkça yayında kalır, bağlantı kesilince 15 sn içinde kartın kendi yazısına dönülür.</label>
     <div class="row"><input type="text" id="tmp" maxlength="64" class="grow" placeholder="ör. Şimdi çalan: …"><button id="bTmp">Gönder</button></div>
     <div class="btns"><button id="bTmpOff">Kalıcı yazıya dön</button></div>
   </div>
@@ -133,7 +133,7 @@ details summary{cursor:pointer;color:var(--mute);font-size:14px}
   <details><summary>Ayrıntılı kayıt</summary><div id="log"></div></details>
 </section>
 
-<p class="note" style="text-align:center">BK RDS Web V1.0 · BK RDS Studio ile aynı protokol</p>
+<p class="note" style="text-align:center">BK RDS Web V1.1 · BK RDS Studio ile aynı protokol</p>
 </main>
 
 <div id="bar">
@@ -150,7 +150,7 @@ details summary{cursor:pointer;color:var(--mute);font-size:14px}
 'use strict';
 const B = window.BKRDS, T = window.BKRDS_TR;
 const $ = id => document.getElementById(id);
-let tr = null, card = null, model = null, ver = null, busy = false, carrierOn = false;
+let tr = null, card = null, model = null, ver = null, busy = false, carrierOn = false, kaP = null, wake = null;
 
 // ---------------- form ----------------
 for (let i = 0; i < 32; i++) { const o = document.createElement('option'); o.value = i; o.textContent = B.PTY_TR[i]; $('pty').appendChild(o); }
@@ -212,6 +212,7 @@ function setUI() {
   $('bCar').textContent = carrierOn ? 'Kapat' : 'Aç';
 }
 async function job(name, fn) {
+  if (kaP) await kaP;
   if (busy) return;
   busy = true; setUI();
   try { await fn(); }
@@ -257,10 +258,21 @@ $('bWrite').onclick = () => job('Yazma', async () => {
 $('bTime').onclick = () => job('Saat', async () => { msg('Saat gönderiliyor...'); await card.syncTime(); await refreshVer(); msg('Saat telefondan eşitlendi.', 'ok'); });
 $('bTmp').onclick = () => job('Anlık yazı', async () => {
   const s = $('tmp').value; if (!s.trim()) throw new Error('Önce bir yazı girin');
-  await card.sendTempRT(s, $('rdsTable').checked); await refreshVer(); msg('Anlık yazı yayında.', 'ok');
+  await card.sendTempRT(s, $('rdsTable').checked); await refreshVer(); wakeOn(); msg('Anlık yazı yayında. Sayfa açık kaldıkça yayında kalır.', 'ok');
 });
-$('bTmpOff').onclick = () => job('Anlık yazı', async () => { await card.sendTempRT('', false); await refreshVer(); msg('Kalıcı yazıya dönüldü.', 'ok'); });
+$('bTmpOff').onclick = () => job('Anlık yazı', async () => { await card.sendTempRT('', false); await refreshVer(); wakeOff(); msg('Kalıcı yazıya dönüldü.', 'ok'); });
 $('bCar').onclick = () => job('Taşıyıcı', async () => { await card.setCarrier(!carrierOn); await refreshVer(); msg(carrierOn ? 'Taşıyıcı modu açık.' : 'Taşıyıcı modu kapalı.', 'ok'); });
+// canli tutma: kart 15 sn komut almazsa anlik yaziyi birakip kendi yazisina doner (Studio gibi 5 sn'de bir 'V')
+setInterval(() => {
+  if (!card || busy || kaP) return;
+  kaP = (async () => {
+    try { ver = await card.version(); carrierOn = ver.carrier; } catch (e) { log('Canlı tutma: ' + e.message); }
+  })().finally(() => { kaP = null; if (!busy) setUI(); });
+}, 5000);
+// anlik yazi yayindayken ekran kapanmasin (kapanirsa tarayici sayfayi durdurur, yazi 15 sn sonra biter)
+async function wakeOn() { try { if (!wake && navigator.wakeLock) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch (e) {} }
+function wakeOff() { try { if (wake) wake.release(); } catch (e) {} wake = null; }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ver && ver.tempRT) wakeOn(); });
 setInterval(() => { $('clk').textContent = 'Telefon saati: ' + new Date().toLocaleTimeString('tr-TR'); }, 500);
 
 // ---------------- destek ----------------

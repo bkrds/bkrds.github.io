@@ -1,5 +1,5 @@
 // BK RDS Web - cevrimdisi calisma icin onbellek. Yeni surumde SURUM degistirilir.
-const SURUM = 'bkrds-web-1.0';
+const SURUM = 'bkrds-web-1.1';
 const DOSYALAR = ['./', 'index.html', 'core.js', 'transport.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(SURUM).then(c => c.addAll(DOSYALAR))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
