@@ -37,6 +37,7 @@ button:disabled{opacity:.45;cursor:default}
 .btns{display:flex;flex-wrap:wrap;gap:8px}
 .btns button{flex:1 1 auto}
 #status{font-size:14px;margin-top:8px}
+#bUsbAll{flex-basis:100%;font-size:13px;padding:7px 10px;background:transparent;border:1px dashed var(--line);color:var(--mute)}
 #status b{font-weight:600}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#999;margin-right:6px;vertical-align:1px}
 .dot.on{background:var(--ok)}
@@ -64,6 +65,7 @@ details summary{cursor:pointer;color:var(--mute);font-size:14px}
     <button class="pri" id="bUsb">USB ile bağlan (telefon)</button>
     <button class="pri" id="bSer">Seri port ile bağlan (bilgisayar)</button>
     <button id="bDemo">Kartsız dene</button>
+    <button id="bUsbAll">USB çevirici listede yoksa: tüm USB cihazlarını listele</button>
   </div>
   <div class="btns hide" id="discBtns"><button id="bDisc">Bağlantıyı kes</button></div>
   <div id="status"><span class="dot" id="dot"></span><span id="stxt">Bağlı değil</span></div>
@@ -133,7 +135,7 @@ details summary{cursor:pointer;color:var(--mute);font-size:14px}
   <details><summary>Ayrıntılı kayıt</summary><div id="log"></div></details>
 </section>
 
-<p class="note" style="text-align:center">BK RDS Web V1.1 · BK RDS Studio ile aynı protokol</p>
+<p class="note" style="text-align:center">BK RDS Web V1.2 · BK RDS Studio ile aynı protokol</p>
 </main>
 
 <div id="bar">
@@ -222,10 +224,10 @@ async function job(name, fn) {
 async function refreshVer() { ver = await card.version(); carrierOn = ver.carrier; setUI(); }
 
 // ---------------- baglanti ----------------
-async function connect(Kind) {
+async function connect(Kind, arg) {
   await job('Bağlantı', async () => {
     const t = new Kind();
-    await t.open();
+    try { await t.open(arg); } finally { if (t.info) log('USB cihazı: ' + t.info); }
     tr = t; card = new B.Card(t);
     t.onclose = () => { log('Bağlantı koptu'); tr = null; card = null; model = null; ver = null; msg('Bağlantı koptu. Kabloyu kontrol edip yeniden bağlanın.', 'err'); setUI(); };
     msg('Bağlandı: ' + t.name + '. Kart okunuyor...');
@@ -241,6 +243,7 @@ async function connect(Kind) {
 $('bUsb').onclick = () => connect(T.UsbTransport);
 $('bSer').onclick = () => connect(T.SerialTransport);
 $('bDemo').onclick = () => connect(T.DemoTransport);
+$('bUsbAll').onclick = () => connect(T.UsbTransport, true);
 $('bDisc').onclick = async () => { const t = tr; tr = null; card = null; model = null; ver = null; if (t) { t.onclose = null; await t.close(); } msg('Bağlantı kesildi.'); setUI(); };
 
 $('bRead').onclick = () => job('Okuma', async () => {
@@ -277,7 +280,7 @@ setInterval(() => { $('clk').textContent = 'Telefon saati: ' + new Date().toLoca
 
 // ---------------- destek ----------------
 const notes = [];
-if (!T.UsbTransport.available()) { $('bUsb').classList.add('hide'); notes.push('Bu tarayıcı USB bağlantısını desteklemiyor (Android\'de Chrome kullanın).'); }
+if (!T.UsbTransport.available()) { $('bUsb').classList.add('hide'); $('bUsbAll').classList.add('hide'); notes.push('Bu tarayıcı USB bağlantısını desteklemiyor (Android\'de Chrome kullanın).'); }
 if (!T.SerialTransport.available()) { $('bSer').classList.add('hide'); }
 if (!T.UsbTransport.available() && !T.SerialTransport.available()) notes.push('iPhone ve Safari kablolu bağlantıyı desteklemez.');
 $('noSupport').textContent = notes.join(' ');

@@ -48,12 +48,23 @@ class SerialTransport extends Buffered {
 }
 
 // ---------------- WebUSB (Chrome, Android telefon + OTG) ----------------
-const USB_FILTERS = [{ vendorId: 0x10C4 }, { vendorId: 0x1A86 }];  // Silicon Labs CP210x, WCH CH340/CH341
+const USB_FILTERS = [{ vendorId: 0x10C4 }, { vendorId: 0x1A86 }, { vendorId: 0x0403 }];  // Silicon Labs CP210x, WCH CH340/CH341, FTDI
+const hex4 = v => v.toString(16).toUpperCase().padStart(4, '0');
 class UsbTransport extends Buffered {
   static available() { return typeof navigator !== 'undefined' && 'usb' in navigator; }
-  async open() {
-    const dev = await navigator.usb.requestDevice({ filters: USB_FILTERS });
+  async open(all) {
+    let dev;
+    try { dev = await navigator.usb.requestDevice({ filters: all ? [] : USB_FILTERS }); }
+    catch (e) {
+      if (e && e.name === 'NotFoundError') throw new Error(all
+        ? 'Cihaz seçilmedi. Listede hiç cihaz yoksa telefon USB cihazını görmüyor: OTG adaptörünü ve telefonun OTG ayarını kontrol edin.'
+        : 'Cihaz seçilmedi. Listede çevirici görünmediyse "Tüm USB cihazlarını listele" düğmesini deneyin.');
+      throw e;
+    }
     this.dev = dev;
+    this.info = ((dev.manufacturerName || '') + ' ' + (dev.productName || '')).trim() + ' (VID ' + hex4(dev.vendorId) + ', PID ' + hex4(dev.productId) + ')';
+    const kind = dev.vendorId === 0x10C4 ? 'cp' : dev.vendorId === 0x1A86 ? 'ch' : dev.vendorId === 0x0403 ? 'ftdi' : null;
+    if (!kind) throw new Error('Bu USB cihazı desteklenmiyor: ' + this.info + '. Bu yazıyı gönderirseniz desteği eklenebilir.');
     await dev.open();
     if (dev.configuration === null) await dev.selectConfiguration(1);
     const iface = dev.configuration.interfaces[0];
@@ -62,8 +73,9 @@ class UsbTransport extends Buffered {
     const eps = iface.alternate.endpoints.filter(e => e.type === 'bulk');
     this.epIn = eps.find(e => e.direction === 'in').endpointNumber;
     this.epOut = eps.find(e => e.direction === 'out').endpointNumber;
-    if (dev.vendorId === 0x10C4) { await this.initCP210x(); this.name = 'USB (CP210x)'; }
-    else { await this.initCH34x(); this.name = 'USB (CH340)'; }
+    if (kind === 'cp') { await this.initCP210x(); this.name = 'USB (CP210x)'; }
+    else if (kind === 'ch') { await this.initCH34x(); this.name = 'USB (CH340)'; }
+    else { await this.initFTDI(); this.name = 'USB (FTDI)'; this.ftdi = true; }
     this.ondisc = e => { if (e.device === this.dev) this.lost(); };
     navigator.usb.addEventListener('disconnect', this.ondisc);
     this.loop();
@@ -92,11 +104,21 @@ class UsbTransport extends Buffered {
     await baud();
     await o(0xA4, 0xFF9F, 0);        // DTR, RTS
   }
+  // FTDI FT232R/FT232B: 3 MHz taban, 9600 icin bolen 312,5
+  async initFTDI() {
+    const o = (req, val) => this.dev.controlTransferOut({ requestType: 'vendor', recipient: 'device', request: req, value: val, index: 0 });
+    await o(0x00, 0x0000);   // SIO_RESET
+    await o(0x03, 0x4138);   // SIO_SET_BAUD_RATE 9600
+    await o(0x04, 0x0008);   // SIO_SET_DATA 8N1
+    await o(0x02, 0x0000);   // akis denetimi yok
+  }
   async loop() {
     try {
       while (!this.closed) {
         const r = await this.dev.transferIn(this.epIn, 64);
-        if (r.data && r.data.byteLength) this.push(new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength));
+        let n = r.data ? r.data.byteLength : 0, off = r.data ? r.data.byteOffset : 0;
+        if (this.ftdi) { off += 2; n -= 2; }   // FTDI her paketin basina 2 durum bayti koyar
+        if (n > 0) this.push(new Uint8Array(r.data.buffer, off, n));
       }
     } catch (e) { /* cihaz cikti ya da kapatildi */ }
     this.lost();
