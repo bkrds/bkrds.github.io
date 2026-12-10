@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>BK RDS Web</title>
+<meta name="theme-color" content="#c8331a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{color-scheme:light dark;--bg:#f4f2ef;--card:#ffffff;--ink:#1a1714;--mute:#6b645d;--line:#e2ddd7;--acc:#c8331a;--acc2:#fbe9e5;--ok:#2e7d4f}
+@media (prefers-color-scheme:dark){:root{--bg:#141210;--card:#1f1b18;--ink:#efe9e3;--mute:#a39a92;--line:#37302a;--acc2:#3a1d16;--ok:#5cbf86}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:88px}
+header{background:var(--acc);color:#fff;padding:14px 16px 12px;padding-top:max(14px,env(safe-area-inset-top))}
+header h1{margin:0;font-size:21px;letter-spacing:.2px}
+header p{margin:2px 0 0;font-size:13px;opacity:.9}
+main{max-width:640px;margin:0 auto;padding:12px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:0 0 12px}
+section h2{margin:0 0 10px;font-size:16px;color:var(--mute)}
+label{display:block}
+.row{display:flex;gap:10px;align-items:center;margin:8px 0}
+.row>*{min-width:0}
+.grow{flex:1}
+input[type=text],input[type=number],select,textarea{width:100%;font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:8px;padding:9px 10px}
+input[type=text].mono,textarea.mono{font-family:ui-monospace,Consolas,monospace}
+textarea{resize:vertical;min-height:64px}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc);flex:none}
+.chk{display:flex;gap:8px;align-items:center;padding:6px 0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:2px 12px}
+.cnt{font-size:12px;color:var(--mute);text-align:right;margin-top:2px}
+.cnt.bad{color:var(--acc)}
+button{font:inherit;border:0;border-radius:10px;padding:11px 14px;background:var(--acc2);color:var(--ink);cursor:pointer}
+button.pri{background:var(--acc);color:#fff;font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.btns button{flex:1 1 auto}
+#status{font-size:14px;margin-top:8px}
+#status b{font-weight:600}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#999;margin-right:6px;vertical-align:1px}
+.dot.on{background:var(--ok)}
+#bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 12px;padding-bottom:max(10px,env(safe-area-inset-bottom))}
+#bar .in{max-width:640px;margin:0 auto;display:flex;gap:8px}
+#bar button{flex:1}
+#msg{max-width:640px;margin:0 auto 6px;font-size:14px;min-height:1.2em}
+#msg.err{color:var(--acc)}#msg.ok{color:var(--ok)}
+details summary{cursor:pointer;color:var(--mute);font-size:14px}
+#log{font:12px/1.4 ui-monospace,Consolas,monospace;white-space:pre-wrap;max-height:220px;overflow:auto;margin:8px 0 0;color:var(--mute)}
+.note{font-size:13px;color:var(--mute);margin:6px 0 0}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>BK RDS Web</h1>
+  <p>RDS kodlayıcı ayarları · telefon ve bilgisayar</p>
+</header>
+<main>
+
+<section>
+  <h2>Bağlantı</h2>
+  <div class="btns" id="connBtns">
+    <button class="pri" id="bUsb">USB ile bağlan (telefon)</button>
+    <button class="pri" id="bSer">Seri port ile bağlan (bilgisayar)</button>
+    <button id="bDemo">Kartsız dene</button>
+  </div>
+  <div class="btns hide" id="discBtns"><button id="bDisc">Bağlantıyı kes</button></div>
+  <div id="status"><span class="dot" id="dot"></span><span id="stxt">Bağlı değil</span></div>
+  <p class="note" id="noSupport"></p>
+</section>
+
+<section>
+  <h2>İstasyon adı (PS)</h2>
+  <div id="psRows"></div>
+  <div class="row"><label class="grow" for="psTime">Adlar arası geçiş (saniye, 2–60)</label><input type="number" id="psTime" min="2" max="60" style="width:90px"></div>
+  <p class="note">İşaretli adlar sırayla döner. En fazla 8 karakter.</p>
+</section>
+
+<section>
+  <h2>Kayan yazı (RadioText)</h2>
+  <label class="chk"><input type="checkbox" id="rtOn">Kayan yazı açık</label>
+  <textarea id="rt" maxlength="64" placeholder="Radyonun ekranında kayacak yazı (en fazla 64 karakter)"></textarea>
+  <div class="cnt" id="rtCnt"></div>
+</section>
+
+<section>
+  <h2>Kimlik</h2>
+  <div class="row">
+    <label style="width:80px" for="pi">PI kodu</label>
+    <input type="text" id="pi" class="mono" maxlength="4" style="width:110px" autocapitalize="characters">
+    <span class="note" style="margin:0">4 haneli onaltılık, ör. 3039</span>
+  </div>
+  <div class="row"><label style="width:80px" for="pty">Tür (PTY)</label><select id="pty" class="grow"></select></div>
+  <div class="row">
+    <label class="chk" style="width:80px"><input type="checkbox" id="eccOn">ECC</label>
+    <input type="text" id="ecc" class="mono" maxlength="2" style="width:70px" autocapitalize="characters">
+    <span class="note" style="margin:0">Türkiye: E3</span>
+  </div>
+</section>
+
+<section>
+  <h2>Alternatif frekanslar (AF)</h2>
+  <label class="chk"><input type="checkbox" id="afOn">AF listesi gönder</label>
+  <input type="text" id="af" placeholder="ör. 101.7, 98.2 (en fazla 5)" inputmode="decimal">
+</section>
+
+<section>
+  <h2>Seçenekler</h2>
+  <div class="grid2">
+    <label class="chk"><input type="checkbox" id="ctOn">Saat yayını (CT)</label>
+    <label class="chk"><input type="checkbox" id="music">Müzik yayını</label>
+    <label class="chk"><input type="checkbox" id="stereo">Stereo</label>
+    <label class="chk"><input type="checkbox" id="tp">Trafik programı (TP)</label>
+    <label class="chk"><input type="checkbox" id="ta">Trafik anonsu (TA)</label>
+    <label class="chk"><input type="checkbox" id="rdsTable">Türkçe harfler</label>
+  </div>
+  <p class="note">"Türkçe harfler" kapalıyken Ş, Ğ, İ… Latin karşılıklarıyla (S, G, I…) gönderilir; bazı radyolar Türkçe harfleri göstermez.</p>
+</section>
+
+<section id="secTools">
+  <h2>Araçlar</h2>
+  <div class="row"><span class="grow" id="clk">Telefon saati: —</span><button id="bTime">Saati eşitle</button></div>
+  <div style="margin-top:10px">
+    <label for="tmp">Anlık yazı (karta kaydedilmez, kart kapanınca silinir)</label>
+    <div class="row"><input type="text" id="tmp" maxlength="64" class="grow" placeholder="ör. Şimdi çalan: …"><button id="bTmp">Gönder</button></div>
+    <div class="btns"><button id="bTmpOff">Kalıcı yazıya dön</button></div>
+  </div>
+  <div id="carRow" class="row hide" style="margin-top:12px"><span class="grow">Taşıyıcı modu (modülasyonsuz 57 kHz, ayar ve test için)</span><button id="bCar">Aç</button></div>
+</section>
+
+<section>
+  <details><summary>Ayrıntılı kayıt</summary><div id="log"></div></details>
+</section>
+
+<p class="note" style="text-align:center">BK RDS Web V1.0 · BK RDS Studio ile aynı protokol</p>
+</main>
+
+<div id="bar">
+  <div id="msg"></div>
+  <div class="in">
+    <button id="bRead">Karttan oku</button>
+    <button class="pri" id="bWrite">Karta yaz</button>
+  </div>
+</div>
+
+<script src="core.js"></script>
+<script src="transport.js"></script>
+<script>
+'use strict';
+const B = window.BKRDS, T = window.BKRDS_TR;
+const $ = id => document.getElementById(id);
+let tr = null, card = null, model = null, ver = null, busy = false, carrierOn = false;
+
+// ---------------- form ----------------
+for (let i = 0; i < 32; i++) { const o = document.createElement('option'); o.value = i; o.textContent = B.PTY_TR[i]; $('pty').appendChild(o); }
+for (let i = 0; i < 4; i++) {
+  const r = document.createElement('div'); r.className = 'row';
+  r.innerHTML = '<input type="checkbox" id="psOn' + i + '"><input type="text" class="mono grow" id="ps' + i + '" maxlength="8" placeholder="' + (i + 1) + '. ad" autocapitalize="characters"><span class="cnt" id="psCnt' + i + '" style="width:34px"></span>';
+  $('psRows').appendChild(r);
+}
+function toForm(c) {
+  c.psList.forEach((p, i) => { $('ps' + i).value = p.text; $('psOn' + i).checked = p.on; });
+  $('psTime').value = c.psTime; $('rtOn').checked = c.rtOn; $('rt').value = c.rt;
+  $('pi').value = c.pi.toString(16).toUpperCase().padStart(4, '0'); $('pty').value = c.pty;
+  $('eccOn').checked = c.eccOn; $('ecc').value = c.ecc.toString(16).toUpperCase().padStart(2, '0');
+  $('afOn').checked = c.afOn; $('af').value = B.formatAF(c.af);
+  ['ctOn', 'music', 'stereo', 'tp', 'ta', 'rdsTable'].forEach(k => { $(k).checked = !!c[k]; });
+  counts();
+}
+function fromForm() {
+  const c = B.defaultConfig();
+  c.psList = [0, 1, 2, 3].map(i => ({ text: $('ps' + i).value, on: $('psOn' + i).checked }));
+  c.psTime = parseInt($('psTime').value, 10);
+  c.rtOn = $('rtOn').checked; c.rt = $('rt').value.replace(/\s+$/, '');
+  const pi = $('pi').value.trim();
+  if (!/^[0-9a-fA-F]{1,4}$/.test(pi)) throw new Error('PI kodu 4 haneli onaltılık olmalı (ör. 3039)');
+  c.pi = parseInt(pi, 16); c.pty = parseInt($('pty').value, 10);
+  c.eccOn = $('eccOn').checked;
+  const ecc = $('ecc').value.trim();
+  if (!/^[0-9a-fA-F]{1,2}$/.test(ecc)) throw new Error('ECC 2 haneli onaltılık olmalı (Türkiye: E3)');
+  c.ecc = parseInt(ecc, 16);
+  c.afOn = $('afOn').checked; c.af = B.parseAF($('af').value);
+  ['ctOn', 'music', 'stereo', 'tp', 'ta', 'rdsTable'].forEach(k => { c[k] = $(k).checked; });
+  return c;
+}
+function counts() {
+  for (let i = 0; i < 4; i++) { const n = B.runeLen($('ps' + i).value); const e = $('psCnt' + i); e.textContent = n + '/8'; e.classList.toggle('bad', n > 8); }
+  const n = B.runeLen($('rt').value); $('rtCnt').textContent = n + '/64'; $('rtCnt').classList.toggle('bad', n > 64);
+}
+function saveDraft() { try { localStorage.setItem('bkrds_taslak', JSON.stringify(fromForm())); } catch (e) {} }
+function loadDraft() {
+  try { const s = localStorage.getItem('bkrds_taslak'); if (s) { const c = Object.assign(B.defaultConfig(), JSON.parse(s)); toForm(c); return; } } catch (e) {}
+  toForm(B.defaultConfig());
+}
+document.querySelector('main').addEventListener('input', () => { counts(); saveDraft(); });
+
+// ---------------- durum ----------------
+function log(s) { const l = $('log'); l.textContent += new Date().toLocaleTimeString('tr-TR') + '  ' + s + '\n'; l.scrollTop = l.scrollHeight; }
+function msg(s, kind) { $('msg').textContent = s; $('msg').className = kind || ''; if (s) log(s); }
+function setUI() {
+  const on = !!card;
+  $('connBtns').classList.toggle('hide', on); $('discBtns').classList.toggle('hide', !on);
+  $('dot').classList.toggle('on', on);
+  if (on && model && ver) {
+    $('stxt').innerHTML = '<b>' + model.name + '</b> · ' + B.fwLabel(model, ver.fw) + ' · ' + tr.name +
+      ' · saat ' + (ver.clockValid ? 'ayarlı' : 'ayarsız') + (ver.tempRT ? ' · anlık yazı yayında' : '') + (ver.carrier ? ' · taşıyıcı modu' : '');
+  } else if (on) $('stxt').textContent = 'Bağlı (' + tr.name + ')';
+  else $('stxt').textContent = 'Bağlı değil';
+  ['bRead', 'bWrite', 'bTime', 'bTmp', 'bTmpOff', 'bCar'].forEach(id => { $(id).disabled = !on || busy; });
+  $('carRow').classList.toggle('hide', !(on && model && model.carrier));
+  $('bCar').textContent = carrierOn ? 'Kapat' : 'Aç';
+}
+async function job(name, fn) {
+  if (busy) return;
+  busy = true; setUI();
+  try { await fn(); }
+  catch (e) { msg(name + ': ' + (e && e.message ? e.message : e), 'err'); }
+  finally { busy = false; setUI(); }
+}
+async function refreshVer() { ver = await card.version(); carrierOn = ver.carrier; setUI(); }
+
+// ---------------- baglanti ----------------
+async function connect(Kind) {
+  await job('Bağlantı', async () => {
+    const t = new Kind();
+    await t.open();
+    tr = t; card = new B.Card(t);
+    t.onclose = () => { log('Bağlantı koptu'); tr = null; card = null; model = null; ver = null; msg('Bağlantı koptu. Kabloyu kontrol edip yeniden bağlanın.', 'err'); setUI(); };
+    msg('Bağlandı: ' + t.name + '. Kart okunuyor...');
+    const r = await card.readConfig();
+    model = r.m; ver = r.v; carrierOn = ver.carrier;
+    toForm(r.cfg); saveDraft();
+    let s = r.m.name + ' (' + B.fwLabel(r.m, r.v.fw) + ') okundu.';
+    if (r.cfg.ctOn) { await card.syncTime(); ver = await card.version(); s += ' Saat telefondan eşitlendi.'; }
+    msg(s, 'ok');
+  });
+  if (!card && tr) { try { await tr.close(); } catch (e) {} tr = null; }
+}
+$('bUsb').onclick = () => connect(T.UsbTransport);
+$('bSer').onclick = () => connect(T.SerialTransport);
+$('bDemo').onclick = () => connect(T.DemoTransport);
+$('bDisc').onclick = async () => { const t = tr; tr = null; card = null; model = null; ver = null; if (t) { t.onclose = null; await t.close(); } msg('Bağlantı kesildi.'); setUI(); };
+
+$('bRead').onclick = () => job('Okuma', async () => {
+  msg('Okunuyor...');
+  const r = await card.readConfig(); model = r.m; ver = r.v; toForm(r.cfg); saveDraft();
+  msg('Ayarlar karttan okundu.', 'ok');
+});
+$('bWrite').onclick = () => job('Yazma', async () => {
+  const c = fromForm();
+  B.validate(c, model);
+  const res = await card.sendConfig(c, model, s => msg(s));
+  await refreshVer();
+  msg(res, 'ok');
+});
+$('bTime').onclick = () => job('Saat', async () => { msg('Saat gönderiliyor...'); await card.syncTime(); await refreshVer(); msg('Saat telefondan eşitlendi.', 'ok'); });
+$('bTmp').onclick = () => job('Anlık yazı', async () => {
+  const s = $('tmp').value; if (!s.trim()) throw new Error('Önce bir yazı girin');
+  await card.sendTempRT(s, $('rdsTable').checked); await refreshVer(); msg('Anlık yazı yayında.', 'ok');
+});
+$('bTmpOff').onclick = () => job('Anlık yazı', async () => { await card.sendTempRT('', false); await refreshVer(); msg('Kalıcı yazıya dönüldü.', 'ok'); });
+$('bCar').onclick = () => job('Taşıyıcı', async () => { await card.setCarrier(!carrierOn); await refreshVer(); msg(carrierOn ? 'Taşıyıcı modu açık.' : 'Taşıyıcı modu kapalı.', 'ok'); });
+setInterval(() => { $('clk').textContent = 'Telefon saati: ' + new Date().toLocaleTimeString('tr-TR'); }, 500);
+
+// ---------------- destek ----------------
+const notes = [];
+if (!T.UsbTransport.available()) { $('bUsb').classList.add('hide'); notes.push('Bu tarayıcı USB bağlantısını desteklemiyor (Android\'de Chrome kullanın).'); }
+if (!T.SerialTransport.available()) { $('bSer').classList.add('hide'); }
+if (!T.UsbTransport.available() && !T.SerialTransport.available()) notes.push('iPhone ve Safari kablolu bağlantıyı desteklemez.');
+$('noSupport').textContent = notes.join(' ');
+loadDraft(); setUI();
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
